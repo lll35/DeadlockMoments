@@ -1,0 +1,67 @@
+name: Build Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Detector tests (synthetic frames)
+        run: python tests/test_detector.py
+
+      - name: Build app (onedir)
+        run: >
+          python -m PyInstaller --noconfirm --clean --windowed --name DeadlockMoments --icon assets/app.ico
+          --collect-all mss --collect-all cv2 --collect-all soundcard --collect-all av
+          --add-data "assets;assets" main.py
+
+      - name: Self-test of the built app
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\DeadlockMoments\DeadlockMoments.exe -ArgumentList '--selftest','--out','selftest_build.txt' -Wait -PassThru
+          if (Test-Path selftest_build.txt) { Get-Content selftest_build.txt } else { Write-Host 'selftest report was not written' }
+          if ($p.ExitCode -ne 0) { throw "selftest failed with code $($p.ExitCode)" }
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $v = python -c "import core;print(core.APP_VERSION)"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer\DeadlockMoments.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+
+      - name: Silent install, self-test of installed app, uninstall
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist_installer\DeadlockMoments-Setup-*.exe | Select-Object -First 1
+          $dir = Join-Path $env:RUNNER_TEMP 'DM_install'
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=$dir" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exit code $($p.ExitCode)" }
+          if (-not (Test-Path "$dir\DeadlockMoments.exe")) { throw 'installed exe not found' }
+          $t = Start-Process "$dir\DeadlockMoments.exe" -ArgumentList '--selftest','--out','selftest_installed.txt' -Wait -PassThru
+          Get-Content selftest_installed.txt
+          if ($t.ExitCode -ne 0) { throw "selftest of installed app failed" }
+          $u = Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          Start-Sleep -Seconds 3
+          if (Test-Path "$dir\DeadlockMoments.exe") { throw 'uninstall left files behind' }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: DeadlockMoments-Windows
+          path: |
+            dist_installer/DeadlockMoments-Setup-*.exe
+            selftest_build.txt
+            selftest_installed.txt
