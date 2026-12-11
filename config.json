@@ -1,0 +1,31 @@
+{
+  "output_dir": "%USERPROFILE%\\Videos\\Deadlock Moments",
+  "capture_mode": "game",
+  "target_window_title": "",
+  "target_window_exe": "",
+  "client_only": true,
+  "monitor": 1,
+  "fps": 30,
+  "quality": "Высокое",
+  "buffer_seconds": 35,
+  "clip_seconds": 35,
+  "post_event_seconds": 3,
+  "audio_enabled": true,
+  "audio_samplerate": 48000,
+  "show_preview": true,
+  "scan_interval": 0.5,
+  "cooldown_seconds": 10,
+  "template_threshold": 0.84,
+  "detect_scale": 0.5,
+  "template_scales": [
+    0.8,
+    1.0,
+    1.25
+  ],
+  "event_confirmations": 2,
+  "roi_x": 0,
+  "roi_y": 0,
+  "roi_w": 100,
+  "roi_h": 100,
+  "template_ref_height": 1080
+}
